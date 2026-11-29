@@ -188,6 +188,7 @@ class MonitorController extends Controller
          ->get()
          ->map(fn (PhotoDump $dump) => [
              'id' => $dump->id,
+             'caption' => $dump->caption,
              'date' => $dump->created_at->format('d M Y'),
              'image_url' => str_starts_with($dump->path, 'http') ? $dump->path : route('admin.photo-dumps.image', $dump),
              'download_url' => route('admin.photo-dumps.download', $dump->id),
@@ -204,6 +205,7 @@ class MonitorController extends Controller
             ->values()
             ->map(fn (Portrait $portrait) => [
                 'id' => $portrait->id,
+                'caption' => $portrait->caption,
                 'date' => $portrait->created_at->format('d M Y'),
                 'month_year' => $portrait->created_at->format('F Y'),
                 'time' => $portrait->created_at->format('d M Y • H:i'),
@@ -321,6 +323,7 @@ class MonitorController extends Controller
             ->get()
             ->map(fn (Portrait $portrait) => [
                 'id' => $portrait->id,
+                'caption' => $portrait->caption,
                 'date' => $portrait->created_at->format('d M Y'),
                 'image_url' => str_starts_with($portrait->path, 'http') ? $portrait->path : route('admin.portraits.image', $portrait),
                 'uploaded_at' => $portrait->created_at->format('d M Y • H:i'),
@@ -625,6 +628,7 @@ class MonitorController extends Controller
         $dumps = PhotoDump::with('user')->latest()->get()->map(function($dump) {
             return [
                 'id' => $dump->id,
+                'caption' => $dump->caption,
                 'user_name' => $dump->user->name ?? 'Unknown',
                 'image_url' => str_starts_with($dump->path, 'http') ? $dump->path : route('admin.photo-dumps.image', $dump),
                 'date' => $dump->created_at->format('d M Y, H:i')
@@ -693,4 +697,3 @@ class MonitorController extends Controller
         return back()->with('success', 'Photo dump berhasil dihapus oleh admin.');
     }
 }
-
