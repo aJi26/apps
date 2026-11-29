@@ -55,7 +55,10 @@ class ApiService {
     'register',
     body: {'name': name, 'email': email, 'password': password},
   );
-  static Future<http.Response> uploadPortrait(File file) async {
+  static Future<http.Response> uploadPortrait(
+    File file, {
+    String? caption,
+  }) async {
     final request = http.MultipartRequest(
       'POST',
       Uri.parse('$baseUrl/potret/upload'),
@@ -65,6 +68,9 @@ class ApiService {
       'Accept': 'application/json',
       if (token != null) 'Authorization': 'Bearer $token',
     });
+    if (caption != null && caption.trim().isNotEmpty) {
+      request.fields['caption'] = caption.trim();
+    }
     request.files.add(await http.MultipartFile.fromPath('photo', file.path));
     return http.Response.fromStream(await request.send());
   }

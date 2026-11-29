@@ -13,6 +13,7 @@ class Portrait extends Model
     protected $fillable = [
         'checkin_id',
         'path',
+        'caption',
         'original_name',
     ];
 

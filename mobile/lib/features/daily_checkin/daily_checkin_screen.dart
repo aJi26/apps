@@ -1,7 +1,6 @@
 import 'dart:io';
-import 'dart:math' as math;
-import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../core/services/api_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -56,7 +55,7 @@ class _DailyCheckinScreenState extends State<DailyCheckinScreen> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: false, // KUNCI BACK BUTTON (ANTI-BYPASS)
+        canPop: false,
         child: Scaffold(
           body: SafeArea(
             child: Padding(
@@ -110,98 +109,34 @@ class SnapshotScreen extends StatefulWidget {
   State<SnapshotScreen> createState() => _SnapshotScreenState();
 }
 
-class _SnapshotScreenState extends State<SnapshotScreen> with WidgetsBindingObserver {
-  CameraController? _camera;
+class _SnapshotScreenState extends State<SnapshotScreen> {
+  final ImagePicker _picker = ImagePicker();
+  final TextEditingController _captionController = TextEditingController();
   XFile? _photo;
-  String? _error;
-  bool _opening = true, _sending = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _openFrontCamera();
-  }
+  bool _sending = false;
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _camera?.dispose();
+    _captionController.dispose();
     super.dispose();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    final controller = _camera;
-    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
-      _camera = null;
-      controller?.dispose();
-      if (mounted && _photo == null) setState(() => _opening = true);
-    } else if (state == AppLifecycleState.resumed && _photo == null) {
-      _openFrontCamera();
-    }
-  }
-
-  Future<void> _openFrontCamera() async {
-    if (!mounted) return;
-    setState(() {
-      _opening = true;
-      _error = null;
-    });
-    try {
-      await _camera?.dispose();
-      _camera = null;
-      final cameras = await availableCameras();
-      final front = cameras
-          .where((camera) => camera.lensDirection == CameraLensDirection.front)
-          .firstOrNull;
-      if (front == null) {
-        throw CameraException('FrontCameraUnavailable', 'Device does not have front camera.');
-      }
-      final controller = CameraController(
-        front,
-        ResolutionPreset.ultraHigh,
-        enableAudio: false,
-        imageFormatGroup: ImageFormatGroup.jpeg,
-      );
-      await controller.initialize();
-      if (!mounted) {
-        await controller.dispose();
-        return;
-      }
-      setState(() {
-        _camera = controller;
-        _opening = false;
-      });
-    } on CameraException catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = error.description ?? 'Camera permission is required.';
-          _opening = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _error = 'Could not open camera.';
-          _opening = false;
-        });
-      }
-    }
-  }
-
   Future<void> _takePhoto() async {
-    final camera = _camera;
-    if (camera == null || !camera.value.isInitialized || camera.value.isTakingPicture) {
-      return;
-    }
     try {
-      final image = await camera.takePicture();
-      if (mounted) setState(() => _photo = image);
+      final XFile? image = await _picker.pickImage(
+        source: ImageSource.camera,
+        preferredCameraDevice: CameraDevice.front,
+        imageQuality: 85,
+        maxWidth: 1500,
+        maxHeight: 1500,
+      );
+      if (image != null && mounted) {
+        setState(() => _photo = image);
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('The photo could not be captured. Try again.')),
+          const SnackBar(content: Text('Failed to open camera. Try again.')),
         );
       }
     }
@@ -212,7 +147,11 @@ class _SnapshotScreenState extends State<SnapshotScreen> with WidgetsBindingObse
     if (photo == null) return;
     setState(() => _sending = true);
     try {
-      final response = await ApiService.uploadPortrait(File(photo.path));
+      final caption = _captionController.text.trim();
+      final response = await ApiService.uploadPortrait(
+        File(photo.path),
+        caption: caption.isEmpty ? null : caption,
+      );
       if (response.statusCode < 300 && mounted) {
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
@@ -235,76 +174,127 @@ class _SnapshotScreenState extends State<SnapshotScreen> with WidgetsBindingObse
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: false, // KUNCI BACK BUTTON (ANTI-BYPASS)
+        canPop: false,
         child: Scaffold(
           body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(22),
-              child: Column(
-                children: [
-                  Text(
-                    'Today’s Snapshot',
-                    style: Theme.of(context).textTheme.headlineMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  const Text(
-                    'A little moment, just as you are.',
-                    style: TextStyle(color: AppTheme.textMuted),
-                  ),
-                  const SizedBox(height: 20),
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(30),
-                      child: Container(
-                        color: AppTheme.sageSoft,
-                        width: double.infinity,
-                        child: _photo != null
-                            ? Transform(
-                                alignment: Alignment.center,
-                                transform: Matrix4.rotationY(math.pi), // UN-MIRROR RESULT
-                                child: Image.file(File(_photo!.path), fit: BoxFit.cover),
-                              )
-                            : _opening
-                                ? const Center(child: CircularProgressIndicator())
-                                : _error != null
-                                    ? Center(child: Text(_error!))
-                                    : Transform(
-                                        alignment: Alignment.center,
-                                        transform: Matrix4.rotationY(math.pi), // UN-MIRROR PREVIEW
-                                        child: CameraPreview(_camera!),
-                                      ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final previewHeight =
+                    (constraints.maxHeight * (_photo != null ? 0.52 : 0.65))
+                        .clamp(240.0, 460.0);
+
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    children: [
+                      Text(
+                        'Today’s Snapshot',
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  if (_photo == null)
-                    ElevatedButton.icon(
-                      onPressed: _opening || _error != null ? null : _takePhoto,
-                      icon: const Icon(Icons.camera_alt_outlined),
-                      label: const Text('Take today’s photo'),
-                    )
-                  else
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: _sending ? null : () => setState(() => _photo = null),
-                            child: const Text('Retake'),
-                          ),
+                      const Text(
+                        'A little moment, just as you are.',
+                        style: TextStyle(color: AppTheme.textMuted),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // AREA GAMBAR
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(30),
+                        child: Container(
+                          height: previewHeight,
+                          color: AppTheme.sageSoft,
+                          width: double.infinity,
+                          child: _photo != null
+                              ? Image.file(
+                                  File(_photo!.path),
+                                  fit: BoxFit.cover,
+                                )
+                              : Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.camera_front,
+                                      size: 64,
+                                      color: AppTheme.primary.withOpacity(0.5),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    const Text(
+                                      'Tap the button below to\nopen your camera.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(color: AppTheme.textMuted),
+                                    ),
+                                  ],
+                                ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: _sending ? null : _send,
-                            child: _sending
-                                ? const CircularProgressIndicator(color: Colors.white)
-                                : const Text('Send'),
+                      ),
+
+                      // INPUT CAPTION SETELAH FOTO DIAMBIL
+                      if (_photo != null) ...[
+                        const SizedBox(height: 14),
+                        TextField(
+                          controller: _captionController,
+                          maxLength: 255,
+                          maxLines: 2,
+                          minLines: 1,
+                          textInputAction: TextInputAction.done,
+                          decoration: InputDecoration(
+                            hintText: 'Write a caption for today... (optional)',
+                            hintStyle: const TextStyle(
+                              color: AppTheme.textMuted,
+                              fontSize: 13,
+                            ),
+                            filled: true,
+                            fillColor: Colors.white,
+                            counterText: '',
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(18),
+                              borderSide: BorderSide.none,
+                            ),
                           ),
                         ),
                       ],
-                    ),
-                ],
-              ),
+
+                      const SizedBox(height: 18),
+
+                      // TOMBOL AKSI
+                      if (_photo == null)
+                        ElevatedButton.icon(
+                          onPressed: _takePhoto,
+                          icon: const Icon(Icons.camera_alt_outlined),
+                          label: const Text('Open Camera'),
+                        )
+                      else
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: _sending
+                                    ? null
+                                    : () => setState(() => _photo = null),
+                                child: const Text('Retake'),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: ElevatedButton(
+                                onPressed: _sending ? null : _send,
+                                child: _sending
+                                    ? const CircularProgressIndicator(
+                                        color: Colors.white)
+                                    : const Text('Send'),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ),

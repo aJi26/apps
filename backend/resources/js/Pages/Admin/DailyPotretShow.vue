@@ -142,6 +142,13 @@ const deletePhoto = (photoId) => {
               </div>
             </div>
 
+            <p
+              v-if="currentPhoto.caption"
+              class="text-xs text-[#2C3E35] bg-[#FAF7F2] border border-[#EAE7E1] rounded-2xl px-3.5 py-2.5 leading-relaxed"
+            >
+              “{{ currentPhoto.caption }}”
+            </p>
+
             <div class="flex gap-2.5">
               <a
                 :href="currentPhoto.image_url"

@@ -45,6 +45,7 @@ class DailyPotretController extends Controller
             'checkin_id' => $portrait ? $checkin->id : null,
             'portrait' => $portrait ? [
                 'id' => $portrait->id,
+                'caption' => $portrait->caption,
                 'date' => $portrait->created_at->format('d M Y'),
                 'time' => $portrait->created_at->format('H:i'),
                 'image_url' => str_starts_with($portrait->path, 'http') ? $portrait->path : url("/api/portraits/{$portrait->id}/image"),
@@ -63,6 +64,7 @@ class DailyPotretController extends Controller
         ->map(function ($portrait) {
             return [
                 'id' => $portrait->id,
+                'caption' => $portrait->caption,
                 'date' => $portrait->created_at->format('d M Y'),
                 'time' => $portrait->created_at->format('H:i'),
                 'image_url' => str_starts_with($portrait->path, 'http') ? $portrait->path : url("/api/portraits/{$portrait->id}/image"),
@@ -91,11 +93,13 @@ class DailyPotretController extends Controller
     {
         $validated = $request->validate([
             'photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+            'caption' => ['nullable', 'string', 'max:255'],
         ]);
 
         $user = $request->user();
         $logicalToday = $this->getLogicalToday();
         $photo = $validated['photo'];
+        $caption = $validated['caption'] ?? null;
 
         $cloudinary = new Cloudinary(env('CLOUDINARY_URL'));
         $uploaded = $cloudinary->uploadApi()->upload($photo->getRealPath(), [
@@ -109,7 +113,7 @@ class DailyPotretController extends Controller
         }
 
         try {
-            $result = DB::transaction(function () use ($user, $logicalToday, $path, $photo) {
+            $result = DB::transaction(function () use ($user, $logicalToday, $path, $photo, $caption) {
                 User::whereKey($user->id)->lockForUpdate()->firstOrFail();
 
                 $checkin = DailyCheckin::firstOrCreate([
@@ -128,6 +132,7 @@ class DailyPotretController extends Controller
 
                     $existingPortrait->update([
                         'path' => $path,
+                        'caption' => $caption,
                         'original_name' => $photo->getClientOriginalName(),
                     ]);
 
@@ -137,6 +142,7 @@ class DailyPotretController extends Controller
                 $portrait = Portrait::create([
                     'checkin_id' => $checkin->id,
                     'path' => $path,
+                    'caption' => $caption,
                     'original_name' => $photo->getClientOriginalName(),
                 ]);
 
@@ -156,6 +162,7 @@ class DailyPotretController extends Controller
                 'completed' => true,
                 'portrait' => [
                     'id' => $result['portrait']->id,
+                    'caption' => $result['portrait']->caption,
                     'image_url' => $result['portrait']->path,
                 ],
             ], 201);

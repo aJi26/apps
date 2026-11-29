@@ -68,6 +68,9 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_sound"
             android:resource="@raw/herspace" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
 
     </application>
 </manifest>

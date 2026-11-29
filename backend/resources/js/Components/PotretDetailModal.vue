@@ -124,6 +124,13 @@ const currentPhoto = computed(() => {
           </div>
         </div>
 
+        <p
+          v-if="currentPhoto.caption"
+          class="mb-4 text-xs text-[#2C3E35] bg-white border border-[#EAE7E1] rounded-2xl px-3.5 py-2.5 leading-relaxed"
+        >
+          “{{ currentPhoto.caption }}”
+        </p>
+
         <!-- Tombol Aksi (Download, View Details, & Delete) -->
         <div class="space-y-2">
           <div class="flex gap-2">
