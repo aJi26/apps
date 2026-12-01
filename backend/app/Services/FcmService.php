@@ -20,7 +20,7 @@ class FcmService
         if (empty($user->fcm_token)) {
             return [
                 'success' => false,
-                'message' => 'User belum memiliki token notifikasi (belum membuka aplikasi terbaru).',
+                'message' => "User {$user->name} ({$user->email}) belum memiliki FCM token.",
             ];
         }
 
@@ -51,14 +51,20 @@ class FcmService
                         'title' => $title,
                         'body' => $body,
                     ],
-                    'data' => [
-                        'title' => $title,
-                        'body' => $body,
-                    ],
                     'android' => [
                         'priority' => 'HIGH',
                         'notification' => [
+                            'channel_id' => 'her_space_channel_v7',
+                            'sound' => 'herspace',
+                            'default_sound' => false,
                             'notification_priority' => 'PRIORITY_MAX',
+                        ],
+                    ],
+                    'apns' => [
+                        'payload' => [
+                            'aps' => [
+                                'sound' => 'herspace.wav',
+                            ],
                         ],
                     ],
                 ],
@@ -68,9 +74,11 @@ class FcmService
                 ->post("https://fcm.googleapis.com/v1/projects/{$projectId}/messages:send", $payload);
 
             if ($response->successful()) {
+                $tokenTail = substr($user->fcm_token, -6);
+
                 return [
                     'success' => true,
-                    'message' => 'Notifikasi berhasil dikirim ke HP user!',
+                    'message' => "Terkirim ke {$user->name} ({$user->email}) • token ...{$tokenTail}",
                 ];
             }
 
@@ -78,7 +86,7 @@ class FcmService
 
             return [
                 'success' => false,
-                'message' => 'Firebase menolak pengiriman notifikasi: ' . ($response->json('error.message') ?? 'Token tidak valid.'),
+                'message' => 'Firebase menolak pengiriman: ' . ($response->json('error.message') ?? 'Token tidak valid.'),
             ];
         } catch (\Throwable $e) {
             Log::error('FCM Push Error: ' . $e->getMessage());
