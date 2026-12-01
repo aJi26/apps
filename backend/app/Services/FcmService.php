@@ -51,20 +51,14 @@ class FcmService
                         'title' => $title,
                         'body' => $body,
                     ],
+                    'data' => [
+                        'title' => $title,
+                        'body' => $body,
+                    ],
                     'android' => [
                         'priority' => 'HIGH',
                         'notification' => [
-                            'channel_id' => 'her_space_channel_v7',
-                            'sound' => 'herspace',
-                            'default_sound' => false,
                             'notification_priority' => 'PRIORITY_MAX',
-                        ],
-                    ],
-                    'apns' => [
-                        'payload' => [
-                            'aps' => [
-                                'sound' => 'herspace.wav',
-                            ],
                         ],
                     ],
                 ],
@@ -84,7 +78,7 @@ class FcmService
 
             return [
                 'success' => false,
-                'message' => 'Firebase menolak pengiriman notifikasi. Token kemungkinan kedaluwarsa.',
+                'message' => 'Firebase menolak pengiriman notifikasi: ' . ($response->json('error.message') ?? 'Token tidak valid.'),
             ];
         } catch (\Throwable $e) {
             Log::error('FCM Push Error: ' . $e->getMessage());
