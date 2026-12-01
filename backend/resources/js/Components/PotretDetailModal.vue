@@ -1,6 +1,6 @@
 <script setup>
-import { computed } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { ref, computed, watch } from 'vue';
+import { router } from '@inertiajs/vue3';
 
 const props = defineProps({
   isOpen: Boolean,
@@ -17,6 +17,11 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'prev', 'next', 'delete']);
 
+const commentText = ref('');
+const sendingComment = ref(false);
+const feedbackMessage = ref('');
+const feedbackError = ref('');
+
 const hasMultiple = computed(() => props.photos.length > 1);
 const displayIndex = computed(() => {
   if (props.photos.length === 0) return '1 / 1';
@@ -29,6 +34,42 @@ const currentPhoto = computed(() => {
   }
   return props.photo;
 });
+
+watch(
+  () => [props.currentIndex, props.isOpen],
+  () => {
+    commentText.value = '';
+    feedbackMessage.value = '';
+    feedbackError.value = '';
+  }
+);
+
+const sendComment = () => {
+  const trimmed = commentText.value.trim();
+  if (!trimmed || !currentPhoto.value || sendingComment.value) return;
+
+  sendingComment.value = true;
+  feedbackMessage.value = '';
+  feedbackError.value = '';
+
+  router.post(
+    `/admin/portraits/${currentPhoto.value.id}/comment`,
+    { comment: trimmed },
+    {
+      preserveScroll: true,
+      onSuccess: () => {
+        commentText.value = '';
+        feedbackMessage.value = 'Terkirim ke notifikasi HP user ✓';
+      },
+      onError: (errors) => {
+        feedbackError.value = errors.comment || 'Gagal mengirim notifikasi.';
+      },
+      onFinish: () => {
+        sendingComment.value = false;
+      },
+    }
+  );
+};
 </script>
 
 <template>
@@ -37,9 +78,9 @@ const currentPhoto = computed(() => {
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm transition-all"
     @click.self="emit('close')"
   >
-    <div class="relative w-full max-w-sm overflow-hidden rounded-[2.5rem] bg-[#FAF7F2] p-5 shadow-2xl border border-[#EAE7E1] animate-in fade-in zoom-in-95 duration-200">
+    <div class="relative w-full max-w-sm overflow-hidden rounded-[2.5rem] bg-[#FAF7F2] p-5 shadow-2xl border border-[#EAE7E1] animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto">
       
-      <!-- Header Navigation: <  1 / 12  > and close -->
+      <!-- Header Navigation -->
       <div class="mb-4 flex items-center justify-between text-[#2C3E35]">
         <button
           @click="emit('close')"
@@ -51,7 +92,6 @@ const currentPhoto = computed(() => {
           </svg>
         </button>
 
-        <!-- Carousel Index Indicator with arrows -->
         <div class="flex items-center gap-2 px-3 py-1 bg-white border border-[#EAE7E1] rounded-full shadow-xs">
           <button 
             v-if="hasMultiple"
@@ -97,7 +137,6 @@ const currentPhoto = computed(() => {
           class="h-full w-full object-cover transition-transform duration-300 hover:scale-105" 
         />
         
-        <!-- Subtle gradient overlay at bottom of photo -->
         <div class="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/50 to-transparent pointer-events-none"></div>
         <div class="absolute bottom-3 left-4 text-white text-xs font-medium drop-shadow-md">
           {{ currentPhoto.date }}
@@ -106,7 +145,7 @@ const currentPhoto = computed(() => {
 
       <!-- Info & Actions -->
       <div class="mt-4 px-1">
-        <div class="mb-4 flex items-center justify-between">
+        <div class="mb-3 flex items-center justify-between">
           <div class="flex items-center gap-3">
             <img 
               v-if="currentPhoto.avatar" 
@@ -126,12 +165,38 @@ const currentPhoto = computed(() => {
 
         <p
           v-if="currentPhoto.caption"
-          class="mb-4 text-xs text-[#2C3E35] bg-white border border-[#EAE7E1] rounded-2xl px-3.5 py-2.5 leading-relaxed"
+          class="mb-3 text-xs text-[#2C3E35] bg-white border border-[#EAE7E1] rounded-2xl px-3.5 py-2.5 leading-relaxed"
         >
           “{{ currentPhoto.caption }}”
         </p>
 
-        <!-- Tombol Aksi (Download, View Details, & Delete) -->
+        <!-- Form Komentar Admin -->
+        <form @submit.prevent="sendComment" class="mb-3 space-y-1">
+          <div class="flex items-center gap-1.5">
+            <input
+              v-model="commentText"
+              type="text"
+              maxlength="200"
+              placeholder="Balas ke notif HP user..."
+              class="flex-1 px-3 py-2 bg-white border border-[#EAE7E1] rounded-2xl text-xs text-[#2C3E35] placeholder-[#8A9992] focus:outline-none focus:ring-2 focus:ring-[#2C3E35]"
+            />
+            <button
+              type="submit"
+              :disabled="!commentText.trim() || sendingComment"
+              class="px-3.5 py-2 rounded-2xl bg-[#2C3E35] text-white text-xs font-bold transition hover:bg-[#202e27] disabled:opacity-40"
+            >
+              {{ sendingComment ? '...' : 'Kirim' }}
+            </button>
+          </div>
+          <p v-if="feedbackMessage" class="text-[11px] font-medium text-emerald-700 px-1">
+            {{ feedbackMessage }}
+          </p>
+          <p v-if="feedbackError" class="text-[11px] font-medium text-red-600 px-1">
+            {{ feedbackError }}
+          </p>
+        </form>
+
+        <!-- Tombol Aksi -->
         <div class="space-y-2">
           <div class="flex gap-2">
             <a
@@ -155,7 +220,6 @@ const currentPhoto = computed(() => {
             </button>
           </div>
 
-          <!-- Tombol Hapus Foto -->
           <button
             @click="emit('delete', currentPhoto.id)"
             type="button"

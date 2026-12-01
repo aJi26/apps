@@ -11,6 +11,7 @@ use App\Models\PhotoDump;
 use App\Models\Profile;
 use App\Models\QuizAttempt;
 use App\Models\User;
+use App\Services\FcmService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -21,7 +22,6 @@ class MonitorController extends Controller
 {
     public function loginPage()
     {
-        // Jika sudah login, langsung lempar ke dashboard (mencegah akses halaman login via URL/Back)
         if (Auth::check() && Auth::user()->isAdmin()) {
             return redirect()->route('admin.dashboard');
         }
@@ -68,7 +68,6 @@ class MonitorController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        // Arahkan kembali ke halaman splash/login awal
         return redirect()->route('admin.login');
     }
 
@@ -182,7 +181,6 @@ class MonitorController extends Controller
             'activityLogs' => fn ($query) => $query->latest()->take(30),
         ]);
 
-        // Ambil data Photo Dumps milik user ini
         $photoDumps = PhotoDump::where('user_id', $user->id)
          ->latest()
          ->get()
@@ -342,6 +340,76 @@ class MonitorController extends Controller
         ]);
     }
 
+    public function commentPortrait(Request $request, Portrait $portrait, FcmService $fcm)
+    {
+        $validated = $request->validate([
+            'comment' => ['required', 'string', 'max:200'],
+        ]);
+
+        $portrait->load('checkin.user');
+        $targetUser = $portrait->checkin?->user;
+        $adminName = $request->user()->name ?? 'Admin';
+        $comment = trim($validated['comment']);
+
+        $title = 'Komentar baru di Daily Potret 💬';
+        $body = $portrait->caption
+            ? "\"{$portrait->caption}\" — {$adminName}: {$comment}"
+            : "{$adminName}: {$comment}";
+
+        $result = $fcm->sendToUser($targetUser, $title, $body);
+
+        if (! $result['success']) {
+            return back()->withErrors(['comment' => $result['message']]);
+        }
+
+        if ($targetUser) {
+            ActivityLog::create([
+                'user_id' => $targetUser->id,
+                'action' => "Admin mengomentari Daily Potret: \"{$comment}\"",
+                'type' => 'Check-in',
+                'subject_type' => Portrait::class,
+                'subject_id' => $portrait->id,
+            ]);
+        }
+
+        return back()->with('success', $result['message']);
+    }
+
+    public function commentPhotoDump(Request $request, PhotoDump $photoDump, FcmService $fcm)
+    {
+        $validated = $request->validate([
+            'comment' => ['required', 'string', 'max:200'],
+        ]);
+
+        $photoDump->load('user');
+        $targetUser = $photoDump->user;
+        $adminName = $request->user()->name ?? 'Admin';
+        $comment = trim($validated['comment']);
+
+        $title = 'Komentar baru di Photo Dump 💬';
+        $body = $photoDump->caption
+            ? "\"{$photoDump->caption}\" — {$adminName}: {$comment}"
+            : "{$adminName}: {$comment}";
+
+        $result = $fcm->sendToUser($targetUser, $title, $body);
+
+        if (! $result['success']) {
+            return back()->withErrors(['comment' => $result['message']]);
+        }
+
+        if ($targetUser) {
+            ActivityLog::create([
+                'user_id' => $targetUser->id,
+                'action' => "Admin mengomentari Photo Dump: \"{$comment}\"",
+                'type' => 'Photo Dump',
+                'subject_type' => PhotoDump::class,
+                'subject_id' => $photoDump->id,
+            ]);
+        }
+
+        return back()->with('success', $result['message']);
+    }
+
     public function activity(Request $request)
     {
         $filters = $request->validate([
@@ -416,7 +484,6 @@ class MonitorController extends Controller
                 'joined' => $user->created_at ? $user->created_at->format('d F Y') : '12 October 2025',
                 'avatar' => $this->getUserAvatar($user),
             ],
-            // Ambil data akun langsung dari PostgreSQL
             'accounts' => User::all()->map(fn ($u) => [
                 'id' => $u->id,
                 'name' => $u->name,
@@ -534,7 +601,6 @@ class MonitorController extends Controller
 
     public function destroyPortrait(Portrait $portrait)
     {
-        // Hapus file fisik dari storage jika ada
         if ($portrait->path) {
             if (Storage::disk('public')->exists($portrait->path)) {
                 Storage::disk('public')->delete($portrait->path);
@@ -544,7 +610,6 @@ class MonitorController extends Controller
             }
         }
 
-        // Hapus data dari database
         $portrait->delete();
 
         return back()->with('success', 'Foto potret berhasil dihapus.');
@@ -557,25 +622,20 @@ class MonitorController extends Controller
         }
 
         $profile = $user->profile;
-
         $path = $profile?->avatar_path;
         
-        // 1. Jika avatar_path sudah berupa URL Cloudinary (http / https), langsung kembalikan!
         if (! empty($path) && (str_starts_with($path, 'http://') || str_starts_with($path, 'https://'))) {
             return $path;
         }
 
-        // 2. Jika tersimpan di disk 'local' (file lama)
         if (! empty($path) && Storage::disk('local')->exists(ltrim($path, '/'))) {
             return route('admin.user.avatar', $user->id);
         }
 
-        // 3. Jika tersimpan di disk 'public'
         if (! empty($path) && Storage::disk('public')->exists(ltrim($path, '/'))) {
             return asset('storage/' . ltrim($path, '/'));
         }
 
-        // 4. Cek kolom 'avatar' alternatif
         $avatar = $profile?->avatar;
         if (! empty($avatar)) {
             if (str_starts_with($avatar, 'http://') || str_starts_with($avatar, 'https://')) {
@@ -587,7 +647,6 @@ class MonitorController extends Controller
             }
         }
 
-        // 5. Fallback otomatis ke generator SVG Inisial Nama
         return $this->avatar($user->name);
     }
 
@@ -622,7 +681,6 @@ class MonitorController extends Controller
         return 'data:image/svg+xml,'.rawurlencode($svg);
     }
 
-    // --- FITUR MELIHAT GALERI PHOTO DUMP ---
     public function photoDumps()
     {
         $dumps = PhotoDump::with('user')->latest()->get()->map(function($dump) {
@@ -640,12 +698,10 @@ class MonitorController extends Controller
         ]);
     }
 
-    // --- FITUR DOWNLOAD ASLI PHOTO DUMP (DARI CLOUDINARY) ---
     public function downloadPhotoDump($id)
     {
         $dump = PhotoDump::findOrFail($id);
         
-        // Cek apakah path-nya berupa URL eksternal (seperti http/https lama) atau file lokal
         if (str_starts_with($dump->path, 'http://') || str_starts_with($dump->path, 'https://')) {
             $response = \Illuminate\Support\Facades\Http::get($dump->path);
             if ($response->failed()) {
@@ -653,7 +709,6 @@ class MonitorController extends Controller
             }
             $fileContent = $response->body();
         } else {
-            // Ambil dari disk local internal
             if (!Storage::disk('local')->exists($dump->path)) {
                 abort(404, 'File gambar tidak ditemukan di server.');
             }
@@ -668,10 +723,8 @@ class MonitorController extends Controller
         ]);
     }
 
-    // --- FITUR DOWNLOAD ASLI DAILY POTRET (DARI CLOUDINARY) ---
     public function downloadPortrait($id)
     {
-        // Sesuaikan Model jika nama Model potretmu berbeda (misal: \App\Models\DailyPotret)
         $portrait = \App\Models\Portrait::findOrFail($id); 
         $cloudinaryUrl = $portrait->path;
         
@@ -689,10 +742,8 @@ class MonitorController extends Controller
         ]);
     }
 
-    // Di MonitorController.php
     public function destroyPhotoDump(PhotoDump $photoDump)
     {
-        // Hapus data dari database (Cloudinary otomatis aman karena URL-nya terhapus dari DB)
         $photoDump->delete();
         return back()->with('success', 'Photo dump berhasil dihapus oleh admin.');
     }

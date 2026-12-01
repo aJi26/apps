@@ -1,7 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\MonitorController;
-use App\Models\AdminRole; // 1. Tambahkan import AdminRole di sini
+use App\Models\AdminRole;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
@@ -33,10 +33,12 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/daily-potret', [MonitorController::class, 'dailyPotret'])->name('daily-potret.index');
         Route::get('/daily-potret/{user}', [MonitorController::class, 'userPotret'])->name('daily-potret.show');
         Route::get('/portraits/{portrait}/image', [MonitorController::class, 'portraitImage'])->name('portraits.image');
+        Route::post('/portraits/{portrait}/comment', [MonitorController::class, 'commentPortrait'])->name('portraits.comment');
         Route::delete('/portraits/{portrait}', [MonitorController::class, 'destroyPortrait'])->name('portraits.destroy');
         Route::get('/photo-dumps', [MonitorController::class, 'photoDumps'])->name('photo-dumps.index');
         Route::get('/photo-dumps/{photoDump}/image', [MonitorController::class, 'photoDumpImage'])->name('photo-dumps.image');
         Route::get('/photo-dumps/{id}/download', [MonitorController::class, 'downloadPhotoDump'])->name('photo-dumps.download');
+        Route::post('/photo-dumps/{photoDump}/comment', [MonitorController::class, 'commentPhotoDump'])->name('photo-dumps.comment');
         Route::get('/portraits/{id}/download', [MonitorController::class, 'downloadPortrait'])->name('portraits.download');
         Route::delete('/photo-dumps/{photoDump}', [MonitorController::class, 'destroyPhotoDump'])->name('photo-dumps.destroy');
         Route::get('/activity', [MonitorController::class, 'activity'])->name('activity');

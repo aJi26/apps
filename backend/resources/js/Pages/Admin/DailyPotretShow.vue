@@ -1,10 +1,9 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import BottomNav from '@/Components/BottomNav.vue';
 import PotretDetailModal from '@/Components/PotretDetailModal.vue';
 import EmptyState from '@/Components/EmptyState.vue';
-
 
 const props = defineProps({
   user: {
@@ -20,10 +19,20 @@ const props = defineProps({
 const viewMode = ref('detail');
 const activeIndex = ref(0);
 const isModalOpen = ref(false);
+const commentText = ref('');
+const sendingComment = ref(false);
+const feedbackMessage = ref('');
+const feedbackError = ref('');
 
 const currentPhoto = computed(() => {
   if (props.photos.length === 0) return null;
   return props.photos[activeIndex.value] || props.photos[0];
+});
+
+watch(activeIndex, () => {
+  commentText.value = '';
+  feedbackMessage.value = '';
+  feedbackError.value = '';
 });
 
 const nextPhoto = () => {
@@ -45,6 +54,33 @@ const prevPhoto = () => {
 const selectPhoto = (index) => {
   activeIndex.value = index;
   viewMode.value = 'detail';
+};
+
+const sendComment = () => {
+  const trimmed = commentText.value.trim();
+  if (!trimmed || !currentPhoto.value || sendingComment.value) return;
+
+  sendingComment.value = true;
+  feedbackMessage.value = '';
+  feedbackError.value = '';
+
+  router.post(
+    `/admin/portraits/${currentPhoto.value.id}/comment`,
+    { comment: trimmed },
+    {
+      preserveScroll: true,
+      onSuccess: () => {
+        commentText.value = '';
+        feedbackMessage.value = 'Komentar terkirim ke notifikasi HP user ✓';
+      },
+      onError: (errors) => {
+        feedbackError.value = errors.comment || 'Gagal mengirim notifikasi.';
+      },
+      onFinish: () => {
+        sendingComment.value = false;
+      },
+    }
+  );
 };
 
 const deletePhoto = (photoId) => {
@@ -133,7 +169,7 @@ const deletePhoto = (photoId) => {
             </div>
           </div>
 
-          <div class="bg-white border border-[#EAE7E1] rounded-3xl p-4 shadow-xs space-y-4">
+          <div class="bg-white border border-[#EAE7E1] rounded-3xl p-4 shadow-xs space-y-3.5">
             <div class="flex items-center gap-3">
               <img :src="user.avatar" alt="Avatar" class="w-11 h-11 rounded-full object-cover border border-[#EAE7E1]">
               <div>
@@ -148,6 +184,32 @@ const deletePhoto = (photoId) => {
             >
               “{{ currentPhoto.caption }}”
             </p>
+
+            <!-- Form Komentar Admin ke Notifikasi HP User -->
+            <form @submit.prevent="sendComment" class="space-y-1.5">
+              <div class="flex items-center gap-2">
+                <input
+                  v-model="commentText"
+                  type="text"
+                  maxlength="200"
+                  placeholder="Kirim komentar ke notif HP user..."
+                  class="flex-1 px-3.5 py-2.5 bg-[#FAF7F2] border border-[#EAE7E1] rounded-2xl text-xs text-[#2C3E35] placeholder-[#8A9992] focus:outline-none focus:ring-2 focus:ring-[#2C3E35]"
+                />
+                <button
+                  type="submit"
+                  :disabled="!commentText.trim() || sendingComment"
+                  class="px-4 py-2.5 rounded-2xl bg-[#2C3E35] text-white text-xs font-bold transition hover:bg-[#202e27] disabled:opacity-40"
+                >
+                  {{ sendingComment ? '...' : 'Kirim' }}
+                </button>
+              </div>
+              <p v-if="feedbackMessage" class="text-[11px] font-medium text-emerald-700 px-1">
+                {{ feedbackMessage }}
+              </p>
+              <p v-if="feedbackError" class="text-[11px] font-medium text-red-600 px-1">
+                {{ feedbackError }}
+              </p>
+            </form>
 
             <div class="flex gap-2.5">
               <a
